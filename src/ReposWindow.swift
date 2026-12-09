@@ -187,12 +187,25 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
 
     private func startTimer() {
         stopTimer()
-        let t = Timer(timeInterval: scanner.interval, repeats: true) { [weak self] _ in
+        scheduleNextScan()
+    }
+
+    /// 每次刷新后重新排下一次，间隔 = 设定值 ±60 秒随机（默认 300±60）。
+    /// 固定间隔会让所有仓库总在整点扎堆刷新，抖动一下把时间摊开。
+    private func scheduleNextScan() {
+        let t = Timer(timeInterval: Self.nextInterval(base: scanner.interval),
+                      repeats: false) { [weak self] _ in
             guard let self, self.isVisible else { return }
             self.scanner.scan(forceFetch: false)
+            self.scheduleNextScan()
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// 设定间隔上下浮动最多 60 秒，最短不低于 30 秒（防止设定值很小时抖成负数）。
+    static func nextInterval(base: TimeInterval) -> TimeInterval {
+        max(30, base + TimeInterval(Int.random(in: -60...60)))
     }
 
     private func stopTimer() {

@@ -258,6 +258,13 @@ struct GoodToolsApp {
             exit(0)
         }
 
+        // 调试：打印连续 10 次刷新间隔，验证 300±60 抖动范围
+        if CommandLine.arguments.contains("--repos-timer-check") {
+            let samples = (0..<10).map { _ in Int(ReposWindowController.nextInterval(base: 300)) }
+            print("intervals=\(samples)  min=\(samples.min() ?? 0) max=\(samples.max() ?? 0)")
+            exit(0)
+        }
+
         // 调试：开关仓库面板，验证激活策略来回切（0=accessory 1=regular）
         if CommandLine.arguments.contains("--repos-window-check") {
             let app = NSApplication.shared
