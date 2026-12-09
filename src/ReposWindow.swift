@@ -78,6 +78,26 @@ private final class RepoTableView: NSTableView {
         let bg = isDark ? NSColor.windowBackgroundColor : NSColor.white
         bg.setFill()
         dirtyRect.fill()
+
+        // 行下分割线：细浅灰虚线，只画真实存在的行，空白区不画。
+        // 系统的 gridStyleMask 画的是实线且一路铺到底，所以自己画。
+        let n = numberOfRows
+        guard n > 0 else { return }
+        let line = isDark
+            ? NSColor.separatorColor.withAlphaComponent(0.5)
+            : NSColor(calibratedWhite: 0.82, alpha: 1)
+        line.setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        path.setLineDash([3, 3], count: 2, phase: 0)
+        for i in 0..<n {
+            // NSTableView 是 flipped 视图：原点在左上，y 向下增长，
+            // 第 i 行底边就是 (i+1)*rowHeight，别用 bounds.height 去减。
+            let y = floor(CGFloat(i + 1) * rowHeight) + 0.5
+            path.move(to: NSPoint(x: dirtyRect.minX, y: y))
+            path.line(to: NSPoint(x: dirtyRect.maxX, y: y))
+        }
+        path.stroke()
     }
 }
 
@@ -107,13 +127,13 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
 
     private static let frameAutosaveName = "GoodToolsReposWindow"
     private static let columns: [(id: String, title: String, width: CGFloat, right: Bool)] = [
-        ("name", "项目", 190, false),
-        ("branch", "分支", 110, false),
-        ("ahead", "领先", 58, true),
-        ("behind", "落后", 58, true),
-        ("modified", "修改", 58, true),
-        ("added", "新增", 58, true),
-        ("status", "状态", 190, false)
+        ("name", "项目", 210, false),
+        ("branch", "分支", 125, false),
+        ("ahead", "领先", 64, true),
+        ("behind", "落后", 64, true),
+        ("modified", "修改", 64, true),
+        ("added", "新增", 64, true),
+        ("status", "状态", 200, false)
     ]
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -176,7 +196,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         // 工具栏：只用图标 + 文字，活动监视器那种扁平方按钮
         for b in [addButton, removeButton, refreshButton, finderButton] {
             b.bezelStyle = .rounded
-            b.font = .systemFont(ofSize: 11)
+            b.font = .systemFont(ofSize: 13)
             b.imagePosition = .imageLeft
             b.imageScaling = .scaleProportionallyDown
             b.target = self
@@ -200,7 +220,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         // 表格：活动监视器风格——细表头 + 斑马纹 + 灰选中 + 细行线
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.rowHeight = 24
+        tableView.rowHeight = 30
         tableView.allowsMultipleSelection = false
         tableView.doubleAction = #selector(openInFinder)
         tableView.target = self
@@ -213,13 +233,13 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             c.width = col.width
             c.minWidth = col.id == "status" ? 90 : 40
             let cell = NSTextFieldCell(textCell: "")
-            cell.font = .systemFont(ofSize: 12)
+            cell.font = .systemFont(ofSize: 14)
             cell.alignment = col.right ? .right : .left
             cell.lineBreakMode = .byTruncatingTail
             c.dataCell = cell
             // 表头：小字灰底，不用系统默认那套粗体
             c.headerCell.title = col.title
-            c.headerCell.font = .systemFont(ofSize: 10)
+            c.headerCell.font = .systemFont(ofSize: 12)
             c.headerCell.alignment = col.right ? .right : .left
             tableView.addTableColumn(c)
         }
@@ -240,10 +260,10 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
 
         // 底部状态
-        statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        statusLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         statusLabel.textColor = .secondaryLabelColor
         let hint = NSTextField(labelWithString: "拖入文件夹添加 · 双击行在 Finder 中显示 · 开窗时每 \(Int(scanner.interval / 60)) 分钟自动扫远端")
-        hint.font = .systemFont(ofSize: 11)
+        hint.font = .systemFont(ofSize: 12)
         hint.textColor = .tertiaryLabelColor
         let bottom = NSStackView(views: [statusLabel, hint])
         bottom.orientation = .vertical
@@ -308,21 +328,25 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
 
     func tableView(_ tv: NSTableView, objectValueFor column: NSTableColumn?, row: Int) -> Any? {
         guard let column, let s = status(at: row) else { return nil }
+        // 富文本的对齐由段落样式说了算，cell.alignment 管不到 NSAttributedString；
+        // 必须把列对齐显式塞进每个 cell，否则表头靠右、数字却贴左。
+        let align: NSTextAlignment = Self.columns.first { $0.id == column.identifier.rawValue }?.right == true
+            ? .right : .left
         switch column.identifier.rawValue {
         case "name":
-            return styled(s.name, color: .labelColor, bold: true)
+            return styled(s.name, color: .labelColor, bold: true, align: align)
         case "branch":
-            return styled(s.branch, color: .secondaryLabelColor)
+            return styled(s.branch, color: .secondaryLabelColor, align: align)
         case "ahead":
-            return number(s.ahead)
+            return number(s.ahead, align: align)
         case "behind":
-            return number(s.behind)
+            return number(s.behind, align: align)
         case "modified":
-            return number(s.modified)
+            return number(s.modified, align: align)
         case "added":
-            return number(s.added)
+            return number(s.added, align: align)
         case "status":
-            return styled(statusText(s), color: statusColor(s))
+            return styled(statusText(s), color: statusColor(s), align: align)
         default:
             return nil
         }
@@ -333,18 +357,23 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         return row >= 0 && row < all.count ? all[row] : nil
     }
 
-    private func styled(_ text: String, color: NSColor, bold: Bool = false) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: bold ? .semibold : .regular),
-            .foregroundColor: color
+    private func styled(_ text: String, color: NSColor, bold: Bool = false,
+                        align: NSTextAlignment = .left) -> NSAttributedString {
+        let p = NSMutableParagraphStyle()
+        p.alignment = align
+        p.lineBreakMode = .byTruncatingTail
+        return NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: bold ? .semibold : .regular),
+            .foregroundColor: color,
+            .paragraphStyle: p
         ])
     }
 
     /// 活动监视器不靠颜色区分，靠数字本身：0 淡灰、非 0 加粗黑字。
     /// 错误另走状态列的红字，表格里不再堆一屏蓝橙绿。
-    private func number(_ value: Int) -> NSAttributedString {
-        if value == 0 { return styled("0", color: .tertiaryLabelColor) }
-        return styled("\(value)", color: .labelColor, bold: true)
+    private func number(_ value: Int, align: NSTextAlignment = .left) -> NSAttributedString {
+        if value == 0 { return styled("0", color: .tertiaryLabelColor, align: align) }
+        return styled("\(value)", color: .labelColor, bold: true, align: align)
     }
 
     private func statusText(_ s: RepoStatus) -> String {
