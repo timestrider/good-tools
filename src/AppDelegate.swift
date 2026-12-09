@@ -751,9 +751,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func debugCloseRepos() { repos.debugClose() }
 
     /// 调试用：仓库面板离屏渲染
-    func debugReposPreview(to path: String, appearanceName: NSAppearance.Name? = nil) {
+    func debugReposPreview(to path: String, appearanceName: NSAppearance.Name? = nil,
+                           selectRow: Int? = nil) {
         RepoScanner.shared.debugLoad()
-        repos.writePreviewPNG(to: path, appearanceName: appearanceName)
+        repos.writePreviewPNG(to: path, appearanceName: appearanceName, selectRow: selectRow)
     }
 
     /// 调试用：不建状态栏图标、不弹窗，只把菜单构建一遍并把每行文字（含红色标记）打出来。

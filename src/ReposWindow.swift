@@ -12,11 +12,12 @@ import Cocoa
 /// NSTableView 默认不注册 fileURL，事件会沿响应链上溯到这里。
 private final class RepoDropView: NSView {
     var onDrop: (([URL]) -> Void)?
+    /// 只在真正拖拽悬停时画一圈低调的虚线；不用 layer.border，
+    /// 那个是实心粗蓝框，既不搭活动监视器的风格，dragEnd 漏掉还会残留。
+    private var isDragTarget = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 0
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -26,25 +27,66 @@ private final class RepoDropView: NSView {
         return (objects as? [URL])?.filter { $0.isFileURL } ?? []
     }
 
+    private func setDragTarget(_ on: Bool) {
+        guard isDragTarget != on else { return }
+        isDragTarget = on
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard isDragTarget else { return }
+        let inset = bounds.insetBy(dx: 8, dy: 8)
+        NSColor.secondaryLabelColor.withAlphaComponent(0.45).setStroke()
+        let path = NSBezierPath(roundedRect: inset, xRadius: 4, yRadius: 4)
+        path.lineWidth = 1
+        path.setLineDash([5, 4], count: 2, phase: 0)
+        path.stroke()
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         let ok = !urls(from: sender).isEmpty
-        if ok { layer?.borderWidth = 2; layer?.borderColor = NSColor.controlAccentColor.cgColor }
+        setDragTarget(ok)
         return ok ? .copy : []
     }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        urls(from: sender).isEmpty ? [] : .copy
+        let ok = !urls(from: sender).isEmpty
+        setDragTarget(ok)
+        return ok ? .copy : []
     }
-    override func draggingExited(_ sender: NSDraggingInfo?) {
-        layer?.borderWidth = 0
-    }
+    override func draggingExited(_ sender: NSDraggingInfo?) { setDragTarget(false) }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        layer?.borderWidth = 0
+        setDragTarget(false)
         let dropped = urls(from: sender)
         guard !dropped.isEmpty else { return false }
         onDrop?(dropped)
         return true
     }
-    override func draggingEnded(_ sender: NSDraggingInfo?) { layer?.borderWidth = 0 }
+    override func draggingEnded(_ sender: NSDraggingInfo?) { setDragTarget(false) }
+}
+
+// MARK: - 表格 / 行视图（活动监视器风格：斑马纹只画在有数据的行，灰选中，无蓝框）
+
+/// 强制表格底色为纯色：cell-based 表格默认拿 controlBackgroundColor 铺满
+/// 整个视图（浅色下是 236 灰），连没数据的地方也是灰的；活动监视器下面是白的。
+private final class RepoTableView: NSTableView {
+    override func drawBackground(inClipRect dirtyRect: NSRect) {
+        // 用窗口自己的外观判断：离屏预览会单独给窗口设 darkAqua，
+        // 此时 NSApp.effectiveAppearance 还是浅色，拿它判断会得到白底黑窗口。
+        let appearance = window?.effectiveAppearance ?? NSApp.effectiveAppearance
+        let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let bg = isDark ? NSColor.windowBackgroundColor : NSColor.white
+        bg.setFill()
+        dirtyRect.fill()
+    }
+}
+
+private final class RepoRowView: NSTableRowView {
+    /// 覆盖掉系统那套蓝色圆角高亮，改成活动监视器那种整行浅灰。
+    override func drawSelection(in dirtyRect: NSRect) {
+        NSColor.controlBackgroundColor.setFill()
+        dirtyRect.fill()
+    }
 }
 
 // MARK: - 窗口控制器
@@ -55,7 +97,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     private var timer: Timer?
     private let scanner = RepoScanner.shared
 
-    private let tableView = NSTableView()
+    private let tableView = RepoTableView()
     private let addButton = NSButton(title: "添加项目…", target: nil, action: nil)
     private let removeButton = NSButton(title: "移除", target: nil, action: nil)
     private let refreshButton = NSButton(title: "刷新远端", target: nil, action: nil)
@@ -128,15 +170,21 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     // MARK: 构建
 
     private func build() {
-        let drop = RepoDropView(frame: NSRect(x: 0, y: 0, width: 780, height: 440))
+        let drop = RepoDropView(frame: NSRect(x: 0, y: 0, width: 860, height: 480))
         drop.onDrop = { [weak self] urls in self?.addDropped(urls) }
 
-        // 工具栏
+        // 工具栏：只用图标 + 文字，活动监视器那种扁平方按钮
         for b in [addButton, removeButton, refreshButton, finderButton] {
             b.bezelStyle = .rounded
-            b.font = .systemFont(ofSize: 12)
+            b.font = .systemFont(ofSize: 11)
+            b.imagePosition = .imageLeft
+            b.imageScaling = .scaleProportionallyDown
             b.target = self
         }
+        addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        removeButton.image = NSImage(systemSymbolName: "minus", accessibilityDescription: nil)
+        refreshButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
+        finderButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         addButton.action = #selector(addProject)
         removeButton.action = #selector(removeProject)
         refreshButton.action = #selector(refreshNow)
@@ -146,30 +194,36 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
 
         let toolbar = NSStackView(views: [addButton, removeButton, refreshButton, finderButton])
         toolbar.orientation = .horizontal
-        toolbar.spacing = 8
+        toolbar.spacing = 6
         toolbar.translatesAutoresizingMaskIntoConstraints = false
 
-        // 表格
+        // 表格：活动监视器风格——细表头 + 斑马纹 + 灰选中 + 细行线
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.rowHeight = 26
-        tableView.headerView = nil            // 表头用文字列代替，省一行高度
+        tableView.rowHeight = 24
         tableView.allowsMultipleSelection = false
         tableView.doubleAction = #selector(openInFinder)
         tableView.target = self
-        tableView.style = .inset
-        for (i, col) in Self.columns.enumerated() {
+        tableView.style = .plain
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.gridStyleMask = []          // 不留横线：活动监视器的空白区是干净的
+        tableView.intercellSpacing = NSSize(width: 8, height: 0)
+        for (_, col) in Self.columns.enumerated() {
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(col.id))
             c.width = col.width
             c.minWidth = col.id == "status" ? 90 : 40
             let cell = NSTextFieldCell(textCell: "")
-            cell.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            cell.font = .systemFont(ofSize: 12)
             cell.alignment = col.right ? .right : .left
             cell.lineBreakMode = .byTruncatingTail
             c.dataCell = cell
+            // 表头：小字灰底，不用系统默认那套粗体
+            c.headerCell.title = col.title
+            c.headerCell.font = .systemFont(ofSize: 10)
+            c.headerCell.alignment = col.right ? .right : .left
             tableView.addTableColumn(c)
-            _ = i
         }
+        tableView.headerView?.frame.size.height = 22
         let scroll = NSScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
@@ -205,9 +259,9 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             toolbar.topAnchor.constraint(equalTo: drop.topAnchor, constant: 14),
             toolbar.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 16),
 
-            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 12),
-            scroll.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 12),
-            scroll.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: -12),
+            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 10),
+            scroll.leadingAnchor.constraint(equalTo: drop.leadingAnchor, constant: 0),
+            scroll.trailingAnchor.constraint(equalTo: drop.trailingAnchor, constant: 0),
             scroll.bottomAnchor.constraint(equalTo: bottom.topAnchor, constant: -10),
 
             emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
@@ -218,12 +272,12 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             bottom.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -12)
         ])
 
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 440),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 480),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
-        w.title = "Good-tools · 仓库面板"
+        w.title = "仓库面板"
         w.contentView = drop
-        w.minSize = NSSize(width: 620, height: 300)
+        w.minSize = NSSize(width: 700, height: 340)
         if !w.setFrameUsingName(Self.frameAutosaveName) { w.center() }
         w.setFrameAutosaveName(Self.frameAutosaveName)
         w.isReleasedWhenClosed = false
@@ -233,6 +287,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         scanner.setUpdateHandler { [weak self] in
             guard let self else { return }
             self.tableView.reloadData()
+            self.tableView.needsDisplay = true
             self.updateStatus()
         }
         updateStatus()
@@ -242,6 +297,15 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
 
     func numberOfRows(in tableView: NSTableView) -> Int { scanner.statuses.count }
 
+    func tableView(_ tv: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let id = NSUserInterfaceItemIdentifier("RepoRowView")
+        return (tv.makeView(withIdentifier: id, owner: self) as? RepoRowView) ?? {
+            let v = RepoRowView()
+            v.identifier = id
+            return v
+        }()
+    }
+
     func tableView(_ tv: NSTableView, objectValueFor column: NSTableColumn?, row: Int) -> Any? {
         guard let column, let s = status(at: row) else { return nil }
         switch column.identifier.rawValue {
@@ -250,13 +314,13 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         case "branch":
             return styled(s.branch, color: .secondaryLabelColor)
         case "ahead":
-            return number(s.ahead, color: .systemBlue)
+            return number(s.ahead)
         case "behind":
-            return number(s.behind, color: .systemOrange)
+            return number(s.behind)
         case "modified":
-            return number(s.modified, color: .systemOrange)
+            return number(s.modified)
         case "added":
-            return number(s.added, color: .systemGreen)
+            return number(s.added)
         case "status":
             return styled(statusText(s), color: statusColor(s))
         default:
@@ -276,9 +340,11 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         ])
     }
 
-    private func number(_ value: Int, color: NSColor) -> NSAttributedString {
+    /// 活动监视器不靠颜色区分，靠数字本身：0 淡灰、非 0 加粗黑字。
+    /// 错误另走状态列的红字，表格里不再堆一屏蓝橙绿。
+    private func number(_ value: Int) -> NSAttributedString {
         if value == 0 { return styled("0", color: .tertiaryLabelColor) }
-        return styled("\(value)", color: color, bold: true)
+        return styled("\(value)", color: .labelColor, bold: true)
     }
 
     private func statusText(_ s: RepoStatus) -> String {
@@ -370,9 +436,14 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     }
 
     /// 调试用：离屏渲染窗口内容成 PNG，检查排版
-    func writePreviewPNG(to path: String, appearanceName: NSAppearance.Name? = nil) {
+    /// selectRow: 传非 nil 就模拟选中该行，用来验证选中态不是蓝圈
+    func writePreviewPNG(to path: String, appearanceName: NSAppearance.Name? = nil,
+                         selectRow: Int? = nil) {
         if window == nil { build() }
         if let name = appearanceName { window?.appearance = NSAppearance(named: name) }
+        if let row = selectRow, row < tableView.numberOfRows {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
         guard let view = window?.contentView else { return }
         view.layoutSubtreeIfNeeded()
         let scale: CGFloat = 2

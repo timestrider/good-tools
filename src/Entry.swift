@@ -243,13 +243,18 @@ struct GoodToolsApp {
         }
 
         // 调试：仓库面板离屏渲染 PNG
-        //   --repos-preview <path> [light|dark]
+        //   --repos-preview <path> [light|dark] [--select=N]
         if let idx = CommandLine.arguments.firstIndex(of: "--repos-preview"),
            idx + 1 < CommandLine.arguments.count {
             NSApplication.shared.setActivationPolicy(.prohibited)
             let extra = idx + 2 < CommandLine.arguments.count ? CommandLine.arguments[idx + 2] : ""
             let name: NSAppearance.Name? = extra == "light" ? .aqua : (extra == "dark" ? .darkAqua : nil)
-            delegate.debugReposPreview(to: CommandLine.arguments[idx + 1], appearanceName: name)
+            let sel = CommandLine.arguments.compactMap { arg -> Int? in
+                guard arg.hasPrefix("--select=") else { return nil }
+                return Int(arg.dropFirst("--select=".count))
+            }.first
+            delegate.debugReposPreview(to: CommandLine.arguments[idx + 1],
+                                       appearanceName: name, selectRow: sel)
             exit(0)
         }
 
