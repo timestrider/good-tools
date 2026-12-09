@@ -225,6 +225,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         // 工具栏：只用图标 + 文字，活动监视器那种扁平方按钮
         for b in [addButton, removeButton, refreshButton, finderButton] {
             b.bezelStyle = .rounded
+            b.isBordered = false          // ghost 风格：无边框、透明底，只留图标+文字
             b.font = .systemFont(ofSize: 15)
             b.imagePosition = .imageLeft
             b.imageScaling = .scaleProportionallyDown
