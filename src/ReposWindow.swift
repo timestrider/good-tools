@@ -139,14 +139,17 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     private let emptyLabel = NSTextField(labelWithString: "把 git 项目文件夹拖进来")
 
     private static let frameAutosaveName = "GoodToolsReposWindow"
+    private static let bodyFont: CGFloat = 20       // 表格正文
+    private static let headerFont: CGFloat = 17     // 表头
+    private static let rowH: CGFloat = 42           // 行高
     private static let columns: [(id: String, title: String, width: CGFloat, right: Bool)] = [
-        ("name", "项目", 210, false),
-        ("branch", "分支", 125, false),
-        ("ahead", "领先", 64, true),
-        ("behind", "落后", 64, true),
-        ("modified", "修改", 64, true),
-        ("added", "新增", 64, true),
-        ("status", "状态", 200, false)
+        ("name", "项目", 280, false),
+        ("branch", "分支", 160, false),
+        ("ahead", "领先", 88, true),
+        ("behind", "落后", 88, true),
+        ("modified", "修改", 88, true),
+        ("added", "新增", 88, true),
+        ("status", "状态", 250, false)
     ]
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -203,13 +206,13 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     // MARK: 构建
 
     private func build() {
-        let drop = RepoDropView(frame: NSRect(x: 0, y: 0, width: 860, height: 480))
+        let drop = RepoDropView(frame: NSRect(x: 0, y: 0, width: 1200, height: 720))
         drop.onDrop = { [weak self] urls in self?.addDropped(urls) }
 
         // 工具栏：只用图标 + 文字，活动监视器那种扁平方按钮
         for b in [addButton, removeButton, refreshButton, finderButton] {
             b.bezelStyle = .rounded
-            b.font = .systemFont(ofSize: 13)
+            b.font = .systemFont(ofSize: 15)
             b.imagePosition = .imageLeft
             b.imageScaling = .scaleProportionallyDown
             b.target = self
@@ -233,7 +236,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         // 表格：活动监视器风格——细表头 + 斑马纹 + 灰选中 + 细行线
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.rowHeight = 30
+        tableView.rowHeight = Self.rowH
         tableView.allowsMultipleSelection = false
         tableView.doubleAction = #selector(openInFinder)
         tableView.target = self
@@ -246,17 +249,17 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             c.width = col.width
             c.minWidth = col.id == "status" ? 90 : 40
             let cell = RepoTextFieldCell(textCell: "")
-            cell.font = .systemFont(ofSize: 14)
+            cell.font = .systemFont(ofSize: Self.bodyFont)
             cell.alignment = col.right ? .right : .left
             cell.lineBreakMode = .byTruncatingTail
             c.dataCell = cell
             // 表头：小字灰底，不用系统默认那套粗体
             c.headerCell.title = col.title
-            c.headerCell.font = .systemFont(ofSize: 12)
+            c.headerCell.font = .systemFont(ofSize: Self.headerFont)
             c.headerCell.alignment = col.right ? .right : .left
             tableView.addTableColumn(c)
         }
-        tableView.headerView?.frame.size.height = 22
+        tableView.headerView?.frame.size.height = 28
         let scroll = NSScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
@@ -267,16 +270,16 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         tableView.frame = scroll.bounds
 
         // 空列表占位
-        emptyLabel.font = .systemFont(ofSize: 13)
+        emptyLabel.font = .systemFont(ofSize: 17)
         emptyLabel.textColor = .tertiaryLabelColor
         emptyLabel.alignment = .center
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
 
         // 底部状态
-        statusLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        statusLabel.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
         statusLabel.textColor = .secondaryLabelColor
         let hint = NSTextField(labelWithString: "拖入文件夹添加 · 双击行在 Finder 中显示 · 开窗时每 \(Int(scanner.interval / 60)) 分钟自动扫远端")
-        hint.font = .systemFont(ofSize: 12)
+        hint.font = .systemFont(ofSize: 13)
         hint.textColor = .tertiaryLabelColor
         let bottom = NSStackView(views: [statusLabel, hint])
         bottom.orientation = .vertical
@@ -305,13 +308,18 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             bottom.bottomAnchor.constraint(equalTo: drop.bottomAnchor, constant: -12)
         ])
 
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 480),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 720),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
         w.title = "仓库面板"
         w.contentView = drop
-        w.minSize = NSSize(width: 700, height: 340)
+        w.minSize = NSSize(width: 900, height: 450)
         if !w.setFrameUsingName(Self.frameAutosaveName) { w.center() }
+        // 字放大后列宽总和约 1100；autosave 里可能存着旧的窄尺寸，
+        // 开窗时强制拉宽到能装下所有列，避免状态列被切掉。
+        var frame = w.frame
+        if frame.width < 1200 { frame.size.width = 1200 }
+        w.setFrame(frame, display: false)
         w.setFrameAutosaveName(Self.frameAutosaveName)
         w.isReleasedWhenClosed = false
         w.delegate = self
@@ -376,7 +384,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         p.alignment = align
         p.lineBreakMode = .byTruncatingTail
         return NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 14, weight: bold ? .semibold : .regular),
+            .font: NSFont.systemFont(ofSize: Self.bodyFont, weight: bold ? .semibold : .regular),
             .foregroundColor: color,
             .paragraphStyle: p
         ])
