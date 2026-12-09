@@ -143,13 +143,13 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
     private static let headerFont: CGFloat = 17     // 表头
     private static let rowH: CGFloat = 42           // 行高
     private static let columns: [(id: String, title: String, width: CGFloat, right: Bool)] = [
-        ("name", "项目", 280, false),
-        ("branch", "分支", 160, false),
-        ("ahead", "领先", 88, true),
-        ("behind", "落后", 88, true),
-        ("modified", "修改", 88, true),
-        ("added", "新增", 88, true),
-        ("status", "状态", 250, false)
+        ("name", "项目", 190, false),
+        ("branch", "分支", 115, false),
+        ("ahead", "领先", 76, true),
+        ("behind", "落后", 76, true),
+        ("modified", "修改", 76, true),
+        ("added", "新增", 76, true),
+        ("status", "状态", 360, false)
     ]
 
     var isVisible: Bool { window?.isVisible ?? false }
@@ -315,10 +315,10 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
         w.contentView = drop
         w.minSize = NSSize(width: 900, height: 450)
         if !w.setFrameUsingName(Self.frameAutosaveName) { w.center() }
-        // 字放大后列宽总和约 1100；autosave 里可能存着旧的窄尺寸，
-        // 开窗时强制拉宽到能装下所有列，避免状态列被切掉。
+        // 列宽总和约 970；autosave 里可能存着旧的窄尺寸，
+        // 开窗时保证能装下所有列，避免状态列被切掉。
         var frame = w.frame
-        if frame.width < 1200 { frame.size.width = 1200 }
+        if frame.width < 1050 { frame.size.width = 1050 }
         w.setFrame(frame, display: false)
         w.setFrameAutosaveName(Self.frameAutosaveName)
         w.isReleasedWhenClosed = false
