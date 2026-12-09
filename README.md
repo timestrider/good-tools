@@ -9,7 +9,7 @@
 |---|---|---|
 | 内存 / swap 监控 | 菜单栏图样 | 压力等级、swap 用量与读写速率、内存分项、移动硬盘温度，过热变红 + 弹窗 |
 | 截图 | `⌃⌘A`（可改） | 整屏压暗 → 拖选 / 单击吸附窗口 → 松开即进剪贴板 |
-| 浏览器 | `⌥⌘B` | 多 UA 一键切换 + 收藏夹的轻量 WebView 浏览器，独立窗口 |
+| 浏览器 | `⌥⌘B` | 多 UA 一键切换 + 收藏夹的轻量 WebView 浏览器，独立窗口；关窗即释放页面内存 |
 
 菜单栏图样上的数字是 `已用 swap / 分区容量`，格数 = swap 占用比；红 = swap 频繁换页、内存压力紧急、或移动硬盘过热。
 
@@ -36,7 +36,7 @@ APP=/tmp/X.app ./build.sh   # 编到别处（调试用）
 | 键 | 作用 |
 |---|---|
 | `⌃⌘A` | 截图（默认值，设定页可改；截图中再按一次 = 取消） |
-| `⌥⌘B` | 开 / 关浏览器窗口 |
+| `⌥⌘B` | 开浏览器 / 关窗并释放页面内存（下次打开是空白首页） |
 | `⌘L` `⌘R` `⌘[` `⌘]` `⌘D` `⌘U` | 浏览器：地址栏 / 刷新 / 后退 / 前进 / 收藏 / 查看当前 UA |
 | `⌘+` `⌘-` `⌘0` | 浏览器缩放 |
 | `⌘,` | 设定窗口 |
@@ -57,7 +57,8 @@ APP=/tmp/X.app ./build.sh   # 编到别处（调试用）
 - 窗口吸附：`CGWindowListCopyWindowInfo`（顺序**保证** front-to-back），`layer == 0` 一条滤掉菜单栏 / Dock / 壁纸。
 - 抓屏时排除自身 app（菜单栏图标不入镜），但**按 window id 把浏览器窗口放回来** —— 截自己正在看的网页是正经需求。
 - 热键：Carbon `RegisterEventHotKey`，**不需要「辅助功能」权限**。多个热键共用一个 handler，按 `EventHotKeyID.id` 分发。
-- 浏览器窗口：菜单栏 app 平时是 `.accessory`；开浏览器时切 `.regular`（有 Dock 图标与菜单栏，`⌘L` 等才生效），关窗切回 `.accessory`，关窗不退出、页面保留（只暂停里面的音视频）。
+- 浏览器窗口：菜单栏 app 平时是 `.accessory`；开浏览器时切 `.regular`（有 Dock 图标与菜单栏，`⌘L` 等才生效），关窗切回 `.accessory`。
+- 关窗**真正释放内存**：拆掉 WKWebView 的 KVO 观察（observation 会强持有 webView，不拆就释放不掉）、撤 delegate、摘出视图树、置空引用，WebKit 渲染进程随之回收；下次打开重建窗口并加载首页。工具栏「空白页」按钮可在不关窗的情况下卸掉当前页面。
 
 ## 目录
 
@@ -85,7 +86,8 @@ GoodTools --dump                     # 打一行内存/swap/盘温快照
 GoodTools --menu-dump                # 构建菜单并打印每行（含红色标记）
 GoodTools --disk-dump [阈值]          # 只采外置盘温度
 GoodTools --hotkey-check             # 试注册截图热键（读当前设定） / ⌥⌘B，打印成没成
-GoodTools --browser-check            # 开浏览器窗口再关掉，打印窗口与激活策略
+GoodTools --browser-check            # 开浏览器窗口再关掉，打印窗口/激活策略/WKWebView 是否释放
+GoodTools --browser-cycle-check      # 开→关→再开，验证释放后能重建页面
 GoodTools --settings-preview /tmp/s [light|dark]   # 设定页渲染成 PNG
 GoodTools --snapshot-preview /tmp/p  # 用合成桌面渲染覆盖层（hint / sel / window 三张）
 GoodTools --snapshot-capture /tmp/x.png            # 真抓一次全屏（要屏幕录制权限）

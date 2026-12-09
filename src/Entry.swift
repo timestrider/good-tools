@@ -189,6 +189,26 @@ struct GoodToolsApp {
                     .map { "\($0.title)[\(Int($0.frame.width))x\(Int($0.frame.height))]" }
                 print("policy=\(NSApp.activationPolicy().rawValue)  visible=\(visible)")
                 print("screenshotException=\(OwnedWindows.browser)")
+                print("browserTornDown=\(delegate.browserTornDown)")
+                exit(0)
+            }
+            app.run()
+            exit(0)
+        }
+
+        // 调试：开→关→再开，验证关窗释放后能重建页面
+        if CommandLine.arguments.contains("--browser-cycle-check") {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            app.delegate = delegate
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { delegate.openBrowser() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { delegate.openBrowser() }   // 关
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                print("afterClose: gone=\(delegate.browserTornDown)  visible=\(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count)")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) { delegate.openBrowser() }   // 再开
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                print("afterReopen: gone=\(delegate.browserTornDown)  visible=\(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count)")
                 exit(0)
             }
             app.run()

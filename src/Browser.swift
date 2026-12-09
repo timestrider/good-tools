@@ -109,12 +109,15 @@ final class BrowserViewController: NSViewController {
     private var backButton: NSButton!
     private var forwardButton: NSButton!
     private var reloadButton: NSButton!
+    private var blankButton: NSButton!
     private var starButton: NSButton!
     private var bookmarksButton: NSButton!
     private var progressLine: ProgressLine!
 
     private var observations: [NSKeyValueObservation] = []
     private var currentUA: String?
+    /// 调试用：关窗后拿弱引用确认 WKWebView 真的被回收
+    var debugWebView: WKWebView? { webView }
 
     // MARK: 构建界面
 
@@ -132,6 +135,7 @@ final class BrowserViewController: NSViewController {
         backButton = makeSymbolButton("chevron.left", action: #selector(goBackAction), tooltip: "后退 (⌘[)")
         forwardButton = makeSymbolButton("chevron.right", action: #selector(goForwardAction), tooltip: "前进 (⌘])")
         reloadButton = makeSymbolButton("arrow.clockwise", action: #selector(reloadAction), tooltip: "刷新 (⌘R)")
+        blankButton = makeSymbolButton("rectangle.slash", action: #selector(blankPageAction), tooltip: "打开空白页（释放当前页面）")
         starButton = makeSymbolButton("star", action: #selector(toggleBookmarkAction), tooltip: "收藏 / 取消收藏 (⌘D)")
         bookmarksButton = makeSymbolButton("text.book.closed", action: #selector(showBookmarksMenu(_:)), tooltip: "收藏夹")
         backButton.isEnabled = false
@@ -161,8 +165,8 @@ final class BrowserViewController: NSViewController {
         uaPopUp.translatesAutoresizingMaskIntoConstraints = false
         uaPopUp.widthAnchor.constraint(equalToConstant: 208).isActive = true
 
-        let stack = NSStackView(views: [backButton, forwardButton, reloadButton, addressField,
-                                        starButton, bookmarksButton, uaPopUp])
+        let stack = NSStackView(views: [backButton, forwardButton, reloadButton, blankButton,
+                                        addressField, starButton, bookmarksButton, uaPopUp])
         stack.orientation = .horizontal
         stack.spacing = 6
         stack.alignment = .centerY
@@ -238,11 +242,35 @@ final class BrowserViewController: NSViewController {
         w.makeFirstResponder(webView)
     }
 
-    /// 关窗只是收起来，页面还在。让里面的音视频停下，别在后台偷偷播。
+    /// 关窗前先把音视频停下，别在后台偷偷播。
     func suspendMedia() {
-        webView.evaluateJavaScript(
+        webView?.evaluateJavaScript(
             "document.querySelectorAll('video,audio').forEach(function(e){ try { e.pause() } catch (x) {} })",
             completionHandler: nil)
+    }
+
+    /// 真正释放页面：停加载 → 停媒体 → 拆 KVO（observation 会强引用 webView，不拆就白费）
+    /// → 撤 delegate → 从视图树摘掉 → 置 nil。WKWebView 一 dealloc，WebKit 的渲染进程跟着回收。
+    func teardown() {
+        guard let wv = webView else { return }
+        suspendMedia()
+        wv.stopLoading()
+        observations.removeAll()          // 关键：NSKeyValueObservation 强持有被观察对象
+        wv.navigationDelegate = nil
+        wv.uiDelegate = nil
+        wv.removeFromSuperview()
+        webView = nil
+    }
+
+    /// 工具栏「空白页」：只把当前页面卸掉，窗口留着，接着输网址。
+    @objc func blankPageAction() {
+        guard let wv = webView else { return }
+        wv.stopLoading()
+        wv.load(URLRequest(url: URL(string: "about:blank")!))
+        view.window?.title = "Good-tools"
+        addressField.stringValue = ""
+        updateStarButton()
+        view.window?.makeFirstResponder(wv)
     }
 
     private func makeSymbolButton(_ symbol: String, action: Selector, tooltip: String) -> NSButton {

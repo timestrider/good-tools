@@ -69,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuIsOpen = false
     /// 最近一次截图热键注册是否成功（设定页显示用）
     private(set) var snapshotHotKeyOK = true
+    /// 调试用：浏览器关窗后 WKWebView 是否真的拆掉了
+    var browserTornDown: Bool { browser.debugWebViewGone }
     /// 仅调试入口（--menu-dump）用：临时覆盖过热阈值，不写进设置
     var debugThreshold: Int?
 
@@ -489,7 +491,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("浏览器　⌥⌘B", #selector(openBrowser), key: ""))
+        menu.addItem(actionItem("浏览器　⌥⌘B（关窗即释放）", #selector(openBrowser), key: ""))
         menu.addItem(actionItem("截图　\(HotKeyCombo.loadSnapshot().displayText)", #selector(takeScreenshot), key: ""))
         if !SnapshotController.hasPermission {
             menu.addItem(screenPermissionItem())
@@ -686,6 +688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         navMenu.addItem(withTitle: "刷新", action: #selector(BrowserViewController.reloadAction), keyEquivalent: "r")
         navMenu.addItem(withTitle: "聚焦地址栏", action: #selector(BrowserViewController.focusAddressBar), keyEquivalent: "l")
         navMenu.addItem(withTitle: "收藏当前页", action: #selector(BrowserViewController.toggleBookmarkAction), keyEquivalent: "d")
+        navMenu.addItem(withTitle: "打开空白页", action: #selector(BrowserViewController.blankPageAction), keyEquivalent: "")
         navMenu.addItem(.separator())
         navMenu.addItem(withTitle: "放大", action: #selector(BrowserViewController.zoomIn), keyEquivalent: "+")
         navMenu.addItem(withTitle: "缩小", action: #selector(BrowserViewController.zoomOut), keyEquivalent: "-")
