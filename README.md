@@ -1,6 +1,6 @@
 # Good-tools
 
-菜单栏常驻的小工具箱，一个 app 装下三件事。
+菜单栏常驻的小工具箱，一个 app 装下四件事。
 
 > **仅支持 Apple Silicon（M 系列芯片）**，不支持 Intel Mac。
 
@@ -10,6 +10,7 @@
 | 内存 / swap 监控 | 菜单栏图样 | 压力等级、swap 用量与读写速率、内存分项、移动硬盘温度，过热变红 + 弹窗 |
 | 截图 | `⌃⌘A`（可改） | 整屏压暗 → 拖选 / 单击吸附窗口 → 松开即进剪贴板 |
 | 浏览器 | `⌥⌘B` | 多 UA 一键切换 + 收藏夹的轻量 WebView 浏览器，独立窗口；关窗即释放页面内存 |
+| 仓库面板 | 菜单栏 → 仓库面板 | 把 git 项目拖进去，看相对远端的领先/落后、修改/新增文件数；开窗时定时扫远端 |
 
 菜单栏图样上的数字是 `已用 swap / 分区容量`，格数 = swap 占用比；红 = swap 频繁换页、内存压力紧急、或移动硬盘过热。
 
@@ -41,6 +42,22 @@ APP=/tmp/X.app ./build.sh   # 编到别处（调试用）
 | `⌘+` `⌘-` `⌘0` | 浏览器缩放 |
 | `⌘,` | 设定窗口 |
 | `Esc` / 右键 | 取消截图 |
+
+## 仓库面板
+
+菜单栏 → **仓库面板**：把本地 git 项目文件夹拖进窗口（或点「添加项目…」多选），表格显示：
+
+| 列 | 含义 |
+|---|---|
+| 领先 / 落后 | 本地分支相对上游（`@{upstream}`）相差的提交数，先 `git fetch` 再算 |
+| 修改 | 已跟踪文件的变动数（暂存 + 未暂存去重，含删除/重命名） |
+| 新增 | 已 `git add` 的新文件 + 未跟踪文件；`-uall` 展开到文件级 |
+| 状态 | 无上游 / 已同步及检查时间；fetch 失败会红字写明认证或网络问题 |
+
+- **只在使用时扫描**：打开面板立刻查一轮，之后按间隔定时（默认 5 分钟，可在 设定…→仓库面板 改 1–15 分钟）；**关窗即停表**，菜单栏常驻时不产生任何网络请求。
+- 手动点「刷新远端」不受间隔与 60 秒节流限制，强制执行。
+- 双击某行在 Finder 中显示；「移除」只是从列表里删掉记录，不动磁盘上的项目。
+- fetch 设定了 `GIT_TERMINAL_PROMPT=0`，认证失败会在状态列标红而不会弹隐藏的密码框。远程需要凭据时先把 SSH key / credential helper 配好。
 
 ## 截图交互
 
@@ -76,7 +93,9 @@ Good-tools/
     ├── Settings.swift       # 设定窗口
     ├── HotKeys.swift        # 全局热键
     ├── BrowserWindow.swift  # 浏览器窗口与激活策略切换
-    └── Browser.swift        # WebView、UA 切换、收藏夹
+    ├── Browser.swift        # WebView、UA 切换、收藏夹
+    ├── Repos.swift          # 仓库扫描引擎（git 子进程 / 解析 / 持久化）
+    └── ReposWindow.swift    # 仓库面板表格与拖放
 ```
 
 ## 调试开关
@@ -89,6 +108,9 @@ GoodTools --hotkey-check             # 试注册截图热键（读当前设定�
 GoodTools --browser-check            # 开浏览器窗口再关掉，打印窗口/激活策略/WKWebView 是否释放
 GoodTools --browser-cycle-check      # 开→关→再开，验证释放后能重建页面
 GoodTools --settings-preview /tmp/s [light|dark]   # 设定页渲染成 PNG
+GoodTools --repos-check --repo=/path/to/repo       # 扫描指定 git 仓库并打印状态（不建 UI）
+GoodTools --repos-dump                             # 仓库面板尺寸/行数/间隔
+GoodTools --repos-preview /tmp/r [light|dark]      # 仓库面板渲染成 PNG
 GoodTools --snapshot-preview /tmp/p  # 用合成桌面渲染覆盖层（hint / sel / window 三张）
 GoodTools --snapshot-capture /tmp/x.png            # 真抓一次全屏（要屏幕录制权限）
 GoodTools --icon-preview /tmp/i      # 菜单栏图标各状态 8 倍放大图

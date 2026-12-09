@@ -30,6 +30,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let swapStat = NSTextField(labelWithString: "")
     private let diskStat = NSTextField(labelWithString: "")
     private let notifLabel = NSTextField(labelWithString: "")
+    private let repoIntervalPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let repoStat = NSTextField(labelWithString: "")
     private let snapshotSoundCheck = NSButton(checkboxWithTitle: "截图后播放提示音",
                                               target: nil, action: nil)
     /// 截图呼出键：点一下进入录制，按键即改。懒建，保证读到已注册的 UserDefaults 默认值。
@@ -60,6 +62,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         \(swapStat.stringValue)
         \(diskStat.stringValue)
         \(notifLabel.stringValue)
+        repoInterval=\(repoIntervalPopup.titleOfSelectedItem ?? "?")  \(repoStat.stringValue)
         """
     }
 
@@ -209,6 +212,25 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         stack.addArrangedSubview(separator())
 
+        // ---- 仓库面板
+        stack.addArrangedSubview(sectionTitle("仓库面板"))
+        let intervalRow = NSStackView(views: [
+            NSTextField(labelWithString: "远端检查间隔"),
+            repoIntervalPopup
+        ])
+        intervalRow.orientation = .horizontal
+        intervalRow.spacing = 8
+        intervalRow.alignment = .firstBaseline
+        repoIntervalPopup.addItems(withTitles: ["1 分钟", "2 分钟", "5 分钟", "10 分钟", "15 分钟"])
+        repoIntervalPopup.target = self
+        repoIntervalPopup.action = #selector(changeRepoInterval)
+        stack.addArrangedSubview(indented(intervalRow))
+        styleStat(repoStat)
+        stack.addArrangedSubview(indented(repoStat))
+        stack.addArrangedSubview(hint("只有打开「仓库面板」窗口时才定时检查；关窗即停。检查会先 git fetch 再比对领先/落后，手动点「刷新远端」不受间隔限制。"))
+
+        stack.addArrangedSubview(separator())
+
         // ---- 通知
         stack.addArrangedSubview(sectionTitle("通知"))
         notifLabel.font = .systemFont(ofSize: 12)
@@ -295,6 +317,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             ? "屏幕录制权限：已授权"
             : "屏幕录制权限：未授权（截图会走不通，点下面按钮去开）"
         refreshNotifLabel()
+
+        let minutes = Int(RepoScanner.shared.interval / 60)
+        repoIntervalPopup.selectItem(withTitle: "\(minutes) 分钟")
+        let n = RepoScanner.shared.paths.count
+        repoStat.stringValue = n == 0 ? "已添加 0 个项目（在面板里拖入文件夹）" : "已添加 \(n) 个项目"
+
         app.refreshNotifStatusForSettings()
     }
 
@@ -382,6 +410,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func toggleSnapshotSound() {
         defaults.set(snapshotSoundCheck.state == .on, forKey: "snapshotSound")
+    }
+
+    @objc private func changeRepoInterval() {
+        guard let title = repoIntervalPopup.titleOfSelectedItem,
+              let minutes = Int(title.split(separator: " ").first ?? "") else { return }
+        defaults.set(Double(minutes * 60), forKey: "repoScanInterval")
+        app?.repoScanIntervalDidChange()
+        refresh()
     }
 
     @objc private func openScreenRecordingSettings() {

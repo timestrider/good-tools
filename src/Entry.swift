@@ -215,6 +215,64 @@ struct GoodToolsApp {
             exit(0)
         }
 
+        // 调试：扫描已登记的仓库并打印状态（不建 UI）
+        //   --repos-check  用 UserDefaults 里的 repoPaths；路径可用 --repo=<path> 临时追加
+        if CommandLine.arguments.contains("--repos-check") {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            let scanner = RepoScanner.shared
+            let temp = CommandLine.arguments.compactMap { arg -> String? in
+                guard arg.hasPrefix("--repo=") else { return nil }
+                return String(arg.dropFirst("--repo=".count))
+            }
+            let targets = temp.isEmpty ? scanner.paths : temp
+            if targets.isEmpty { print("(无仓库：用 --repo=<路径> 指定)") }
+            let results = scanner.debugScan(paths: targets)
+            for s in results {
+                print("repo=\(s.name)  branch=\(s.branch)  ↑\(s.ahead) ↓\(s.behind)  "
+                      + "modified=\(s.modified) added=\(s.added)  "
+                      + "noUpstream=\(s.noUpstream)  error=\(s.error ?? "-")")
+            }
+            exit(0)
+        }
+
+        // 调试：建仓库面板但不显示，打印窗口/表格状态
+        if CommandLine.arguments.contains("--repos-dump") {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            delegate.debugReposSummary()
+            exit(0)
+        }
+
+        // 调试：仓库面板离屏渲染 PNG
+        //   --repos-preview <path> [light|dark]
+        if let idx = CommandLine.arguments.firstIndex(of: "--repos-preview"),
+           idx + 1 < CommandLine.arguments.count {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            let extra = idx + 2 < CommandLine.arguments.count ? CommandLine.arguments[idx + 2] : ""
+            let name: NSAppearance.Name? = extra == "light" ? .aqua : (extra == "dark" ? .darkAqua : nil)
+            delegate.debugReposPreview(to: CommandLine.arguments[idx + 1], appearanceName: name)
+            exit(0)
+        }
+
+        // 调试：开关仓库面板，验证激活策略来回切（0=accessory 1=regular）
+        if CommandLine.arguments.contains("--repos-window-check") {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            app.delegate = delegate
+            func state(_ tag: String) {
+                let n = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count
+                print("\(tag): policy=\(NSApp.activationPolicy().rawValue) mainWindows=\(n)")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { delegate.openRepos() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { state("open") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { delegate.debugCloseRepos() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+                state("closed")
+                exit(0)
+            }
+            app.run()
+            exit(0)
+        }
+
         // 调试：只测单实例锁，不建任何 UI（不会往菜单栏挂图标）
         if CommandLine.arguments.contains("--lock-test") {
             let got = delegate.acquireSingleInstanceLock()

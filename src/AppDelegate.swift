@@ -85,6 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 浏览器窗口（懒建：不点就不建 WebView，省内存）
     private lazy var browser = BrowserWindowController()
 
+    /// 仓库面板（懒建：不点就不建表格）
+    private lazy var repos = ReposWindowController()
+
     // ---- 给设定页读的状态文案 ------------------------------------------------
     var notifStatus: String { notifStatusText }
     var swapAlertCount: Int { alertsToday }
@@ -492,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(actionItem("浏览器　⌥⌘B（关窗即释放）", #selector(openBrowser), key: ""))
+        menu.addItem(actionItem("仓库面板", #selector(openRepos), key: ""))
         menu.addItem(actionItem("截图　\(HotKeyCombo.loadSnapshot().displayText)", #selector(takeScreenshot), key: ""))
         if !SnapshotController.hasPermission {
             menu.addItem(screenPermissionItem())
@@ -600,6 +604,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openBrowser() {
         browser.toggle()
+    }
+
+    @objc func openRepos() {
+        repos.show()
+    }
+
+    /// 设定页改了仓库扫描间隔：窗口开着就按新间隔重启表
+    func repoScanIntervalDidChange() {
+        repos.intervalDidChange()
     }
 
     @objc func requestScreenPermission() {
@@ -729,6 +742,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func debugSettingsPreview(to path: String, appearanceName: NSAppearance.Name? = nil) {
         settings.app = self
         settings.writePreviewPNG(to: path, appearanceName: appearanceName)
+    }
+
+    /// 调试用：仓库面板状态
+    func debugReposSummary() { print(repos.debugSummary()) }
+
+    /// 调试用：关仓库面板
+    func debugCloseRepos() { repos.debugClose() }
+
+    /// 调试用：仓库面板离屏渲染
+    func debugReposPreview(to path: String, appearanceName: NSAppearance.Name? = nil) {
+        RepoScanner.shared.debugLoad()
+        repos.writePreviewPNG(to: path, appearanceName: appearanceName)
     }
 
     /// 调试用：不建状态栏图标、不弹窗，只把菜单构建一遍并把每行文字（含红色标记）打出来。
