@@ -109,6 +109,19 @@ private final class RepoRowView: NSTableRowView {
     }
 }
 
+/// NSTextFieldCell 默认把文字贴在单元格顶部，行高一大就上留白小、下留白大。
+/// 覆盖 drawInterior，把绘制矩形按文字实际高度在行内居中。
+private final class RepoTextFieldCell: NSTextFieldCell {
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        let textHeight = attributedStringValue.size().height
+        let rect = NSRect(x: cellFrame.minX,
+                          y: cellFrame.minY + max(0, (cellFrame.height - textHeight) / 2),
+                          width: cellFrame.width,
+                          height: min(cellFrame.height, textHeight))
+        super.drawInterior(withFrame: rect, in: controlView)
+    }
+}
+
 // MARK: - 窗口控制器
 
 final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
@@ -232,7 +245,7 @@ final class ReposWindowController: NSObject, NSWindowDelegate, NSTableViewDataSo
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(col.id))
             c.width = col.width
             c.minWidth = col.id == "status" ? 90 : 40
-            let cell = NSTextFieldCell(textCell: "")
+            let cell = RepoTextFieldCell(textCell: "")
             cell.font = .systemFont(ofSize: 14)
             cell.alignment = col.right ? .right : .left
             cell.lineBreakMode = .byTruncatingTail
