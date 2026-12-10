@@ -110,12 +110,14 @@ final class RepoScanner {
     private func persist() { defaults.set(paths, forKey: pathsKey) }
 
     private static func normalize(_ path: String) -> String {
-        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        // 存在的路径解析符号链接；失效路径也保留标准化形式，不能返回 ""——
+        // 否则路径失效的仓库既加载不进列表，remove 时也匹配不上，永远删不掉。
+        let url = URL(fileURLWithPath: path)
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
-            return ""
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return url.resolvingSymlinksInPath().path
         }
-        return url.path
+        return url.standardizedFileURL.path
     }
 
     // MARK: 扫描
@@ -145,6 +147,12 @@ final class RepoScanner {
                 self.notify()
             }
         }
+    }
+
+    /// 调试用：验证失效路径也能被 remove 匹配（纯计算，不落盘、不改状态）
+    func debugRemoveMatch(path: String) -> Bool {
+        let p = Self.normalize(path)
+        return paths.contains(p)
     }
 
     /// 调试用：只扫给定路径，不写 UserDefaults、不进持久列表

@@ -258,6 +258,15 @@ struct GoodToolsApp {
             exit(0)
         }
 
+        // 调试：验证失效路径能被 remove 匹配（纯计算，不落盘）
+        if CommandLine.arguments.contains("--repos-remove-check") {
+            let sc = RepoScanner.shared
+            let bad = "/Users/vincent/www/com/datacrm/dssneo85"
+            let good = "/Users/vincent/www/com/ganxierp/posv1"
+            print("失效路径匹配=\(sc.debugRemoveMatch(path: bad))  正常路径匹配=\(sc.debugRemoveMatch(path: good))")
+            exit(0)
+        }
+
         // 调试：打印连续 10 次刷新间隔，验证 300±60 抖动范围
         if CommandLine.arguments.contains("--repos-timer-check") {
             let samples = (0..<10).map { _ in Int(ReposWindowController.nextInterval(base: 300)) }
